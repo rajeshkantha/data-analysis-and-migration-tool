@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Orgs · {{ project.name }}{% endblock %}
+{% block crumbs %}<nav class="text-sm text-slate-500"><a class="link" href="/projects">Projects</a> / <a class="link" href="/projects/{{ project.id }}">{{ project.name }}</a> / Orgs</nav>{% endblock %}
+{% block content %}
+<h1>Connect orgs</h1>
+<p class="text-sm text-slate-600">Each org uses one of two connection methods (design section 5). Phase 1 only reads data.</p>
+
+<div class="grid gap-4 lg:grid-cols-2">
+{% for role in ROLES %}
+  {% set c = conns.get(role) %}
+  {% set at = c.auth_type if c else 'WEB_SERVER' %}
+  <div class="card space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="mb-0">{{ ROLE_LABELS[role] }}</h2>
+      <span class="badge {{ status_class(c.auth_status if c else 'NOT_CONNECTED') }}">{{ c.auth_status if c else 'NOT_CONNECTED' }}</span>
+    </div>
+
+    {% if role == 'TARGET_WRITE' %}
+    <p class="rounded-md border border-slate-200 bg-slate-50 p-2 text-xs text-slate-600">Optional. Phase 2 fixes write to the target org with this connection, so the Target connection above can stay read-only (design section 5.1). It must be the same org as the Target. If you leave it empty, Phase 2 uses the Target connection.</p>
+    {% endif %}
+    {% if c and c.org_name %}
+    <div class="rounded-md bg-slate-50 p-2 text-sm">
+      <div><b>{{ c.org_name }}</b> {% if c.is_sandbox %}<span class="badge bg-amber-100 text-amber-800">Sandbox</span>{% elif c.is_sandbox == False %}<span class="badge bg-slate-200">Production</span>{% endif %}</div>
+      <div class="text-xs text-slate-600">Org Id {{ c.org_id }} · {{ 'Run-as' if c.auth_type == 'CLIENT_CREDENTIALS' else 'Logged-in' }} user <b>{{ c.run_as_username }}</b></div>
+      <div class="text-xs text-slate-500">{{ c.instance_url }} · tested {{ fmt_dt(c.last_tested_at) }}</div>
+    </div>
+    {% endif %}
+    {% if c and c.last_error %}
+    <div class="rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-800">{{ c.last_error }}</div>
+    {% endif %}
+
+    <form method="post" action="/projects/{{ project.id }}/orgs/{{ role }}" class="space-y-3">
+      <div>
+        <label class="lbl">Connection method</label>
+        <div class="flex flex-col gap-1 text-sm">
+          <label><input type="radio" name="auth_type" value="WEB_SERVER" {% if at == 'WEB_SERVER' %}checked{% endif %} onchange="toggleAuth(this.form)"> <b>Log in with Salesforce</b> — Web Server + PKCE, nothing to create in this org</label>
+          <label><input type="radio" name="auth_type" value="CLIENT_CREDENTIALS" {% if at == 'CLIENT_CREDENTIALS' %}checked{% endif %} onchange="toggleAuth(this.form)"> <b>Client Credentials</b> — External Client App + Run As user in this org</label>
+        </div>
+      </div>
+      <div><label class="lbl">Label (optional)</label><input class="inp" name="label" value="{{ c.label if c else '' }}" placeholder="e.g. Org 1 UAT"></div>
+
+      <div data-auth="WEB_SERVER" class="space-y-2">
+        {% set lh = c.login_host if c else '' %}
+        <label class="lbl">Log in at</label>
+        <select class="inp" name="login_host_choice" onchange="this.form.login_host_custom.classList.toggle('hidden', this.value !== 'CUSTOM')">
+          <option value="PRODUCTION" {% if not lh or lh == PRODUCTION %}selected{% endif %}>Production — login.salesforce.com</option>
+          <option value="SANDBOX" {% if lh == SANDBOX %}selected{% endif %}>Sandbox — test.salesforce.com</option>
+          <option value="CUSTOM" {% if lh and lh not in [PRODUCTION, SANDBOX] %}selected{% endif %}>My Domain URL</option>
+        </select>
+        <input class="inp {% if not lh or lh in [PRODUCTION, SANDBOX] %}hidden{% endif %}" name="login_host_custom" value="{{ lh if lh not in [PRODUCTION, SANDBOX] else '' }}" placeholder="https://acme.my.salesforce.com">
+        {% if not oauth_client_configured %}
+        <p class="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">SF_OAUTH_CLIENT_ID is not set. Create the shared Connected App in our own org with callback <code>{{ redirect_uri }}</code>, PKCE required, and put its Consumer Key in <code>.env</code> (design section 5.3).</p>
+        {% endif %}
+      </div>
+
+      <div data-auth="CLIENT_CREDENTIALS" class="space-y-2">
+        <div><label class="lbl">My Domain URL</label><input class="inp" name="my_domain_url" value="{{ c.my_domain_url if c else '' }}" placeholder="https://acme--uat.sandbox.my.salesforce.com"></div>
+        <div><label class="lbl">Consumer Key</label><input class="inp" name="client_id" value="{{ c.client_id if c else '' }}"></div>
+        <div><label class="lbl">Consumer Secret</label><input class="inp" type="password" name="client_secret" autocomplete="new-password" placeholder="{{ 'Saved (encrypted) — leave blank to keep' if c and c.enc_client_secret else '' }}"></div>
+        <p class="help">The secret is encrypted before it is stored and is never shown again.</p>
+      </div>
+
+      <details class="text-sm"><summary class="cursor-pointer text-slate-500">Advanced</summary>
+        <div class="mt-2"><label class="lbl">API version</label><input class="inp" name="api_version" value="{{ c.api_version if c else '' }}" placeholder="Default from .env (SF_API_VERSION)"></div>
+      </details>
+
+      <div class="flex flex-wrap gap-2">
+        <button class="btn">Save{% if at == 'CLIENT_CREDENTIALS' %} &amp; test{% endif %}</button>
+      </div>
+    </form>
+    {% if c %}
+    <div class="flex flex-wrap gap-2 border-t pt-3">
+      {% if c.auth_type == 'WEB_SERVER' %}
+        <a class="btn" href="/orgs/{{ c.id }}/authorize">{{ 'Re-authorize Org' if c.enc_refresh_token else 'Authorize Org' }}</a>
+      {% endif %}
+      <form method="post" action="/orgs/{{ c.id }}/test"><button class="btn-light">Test connection</button></form>
+      <form method="post" action="/orgs/{{ c.id }}/delete" onsubmit="return confirm('Remove this connection?')"><button class="btn-danger">Remove</button></form>
+    </div>
+    {% endif %}
+  </div>
+{% endfor %}
+</div>
+
+<div class="card text-sm text-slate-600 space-y-1">
+  <h2>Which method?</h2>
+  <p><b>Log in with Salesforce</b>: one shared Connected App in our own org can log in to any org, like Workbench. Runs with the permissions of whoever logs in, so use a read-only user where possible. Orgs that restrict uninstalled connected apps must allow it.</p>
+  <p><b>Client Credentials</b>: the client's admin creates an External Client App with the Client Credentials flow and a read-only Run As user. Preferred for production orgs and unattended runs. Use the My Domain URL, not login.salesforce.com.</p>
+</div>
+
+<script>
+function toggleAuth(form) {
+  const v = form.querySelector('input[name=auth_type]:checked').value;
+  form.querySelectorAll('[data-auth]').forEach(el => el.classList.toggle('hidden', el.dataset.auth !== v));
+}
+document.querySelectorAll('form').forEach(f => { if (f.querySelector('input[name=auth_type]')) toggleAuth(f); });
+</script>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Fix #{{ fx.id }} · {{ pipeline.name }}{% endblock %}
+{% block crumbs %}<nav class="text-sm text-slate-500"><a class="link" href="/projects">Projects</a> / <a class="link" href="/projects/{{ project.id }}">{{ project.name }}</a> / <a class="link" href="/pipelines/{{ pipeline.id }}">{{ pipeline.name }}</a> / Fix #{{ fx.id }}</nav>{% endblock %}
+{% block content %}
+<h1>Fix #{{ fx.id }} <span class="text-sm font-normal text-slate-500">Phase 2 · from analysis <a class="link" href="/runs/{{ analysis.id }}/report">run #{{ analysis.id }}</a> · target {{ fx.target_org_name }} ({{ fx.target_org_id }})</span></h1>
+
+{% include "_fix_progress.html" %}
+
+{% if fx.planned_at %}
+<div class="card space-y-3">
+  <div class="flex flex-wrap items-end justify-between gap-2">
+    <h2 class="mb-0">Actions</h2>
+    <form class="flex flex-wrap items-end gap-2 text-sm" method="get">
+      <select class="inp w-48" name="step" onchange="this.form.submit()">
+        <option value="">All steps</option>
+        {% for s in steps %}<option value="{{ s.id }}" {% if f_step == s.id|string %}selected{% endif %}>{{ s.seq }}. {{ s.name }}</option>{% endfor %}
+      </select>
+      <select class="inp w-56" name="type" onchange="this.form.submit()">
+        <option value="">All actions</option>
+        {% for t in ACTION_TYPES %}<option value="{{ t }}" {% if f_type == t %}selected{% endif %}>{{ ACTION_LABELS[t] }}</option>{% endfor %}
+      </select>
+      <select class="inp w-40" name="status" onchange="this.form.submit()">
+        <option value="">All statuses</option>
+        {% for s in ACTION_STATUSES %}<option value="{{ s }}" {% if f_status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select>
+      <a class="btn-light btn-sm" href="/fixes/{{ fx.id }}/plan.csv">⬇ plan.csv</a>
+    </form>
+  </div>
+  {% if rows %}
+  <table class="tbl">
+    <thead><tr><th>#</th><th>Action</th><th>Status</th><th>Record</th><th>Change</th><th>Note / error</th></tr></thead>
+    <tbody>
+    {% for a in rows %}{% set st = steps_by_id.get(a.step_id) %}
+      <tr>
+        <td class="text-slate-400">{{ a.seq }}</td>
+        <td class="whitespace-nowrap">{{ ACTION_LABELS[a.action_type] }}<div class="text-xs text-slate-500">{{ st.name if st else '' }} · {{ a.analysis_status }}</div></td>
+        <td><span class="badge {{ status_class(a.status) }}">{{ a.status }}</span></td>
+        <td><div class="font-medium">{{ a.label }}</div><div class="text-xs text-slate-400">source {{ a.source_id }}{% if a.target_id %} · target {{ a.target_id }}{% endif %}</div></td>
+        <td class="text-xs">
+          {% if a.action_type == 'CREATE_RECORD' %}
+            Create {{ a.object_name }} under {{ a.target_parent_id or '—' }}{% if a.target_parent_id and a.target_parent_id.startswith('@') %} <span class="text-slate-500">(parent created by this fix)</span>{% endif %}
+            <details><summary class="cursor-pointer text-slate-500">{{ a.payload.fields|length }} fields{% if a.payload.refs %}, {{ a.payload.refs|length }} lookups{% endif %}</summary>
+              <table class="mt-1">{% for k, v in a.payload.fields.items() %}<tr><td class="pr-2 text-slate-500">{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
+              {% for k, v in a.payload.refs.items() %}<tr><td class="pr-2 text-slate-500">{{ k }}</td><td>{{ v.value }} → target {{ v.to|join('/') }}</td></tr>{% endfor %}</table>
+            </details>
+          {% elif a.action_type == 'UPDATE_PARENT' %}
+            {{ a.payload.field }}: <code>{{ a.before.get(a.payload.field) or 'empty' }}</code> → <code>{{ a.target_parent_id }}</code>
+          {% elif a.action_type == 'CREATE_LINK' %}
+            Link file {{ a.target_id }} to {{ a.target_parent_id }}
+          {% elif a.action_type == 'CREATE_FILE' %}
+            Upload "{{ a.payload.title }}" ({{ '{:,}'.format(a.payload.size or 0) }} bytes) to {{ a.target_parent_id }}
+          {% elif a.action_type == 'CREATE_ATTACHMENT' %}
+            Copy "{{ a.payload.name }}" ({{ '{:,}'.format(a.payload.size or 0) }} bytes) to {{ a.target_parent_id }} as {{ 'File' if a.payload.as_file else 'Attachment' }}
+          {% else %}—{% endif %}
+          {% if a.result_id %}<div class="text-green-700">→ {{ a.result_id }}</div>{% endif %}
+        </td>
+        <td class="text-xs">{% if a.error %}<div class="text-red-700">{{ a.error }}</div>{% endif %}{{ a.note or '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% set pages = ((total - 1) // page_size) + 1 %}
+  <div class="flex items-center gap-2 text-sm text-slate-600">
+    <span>{{ '{:,}'.format(total) }} actions · page {{ page }} of {{ pages }}</span>
+    {% if page > 1 %}<a class="btn-light btn-sm" href="?step={{ f_step }}&type={{ f_type }}&status={{ f_status }}&page={{ page - 1 }}">← Prev</a>{% endif %}
+    {% if page < pages %}<a class="btn-light btn-sm" href="?step={{ f_step }}&type={{ f_type }}&status={{ f_status }}&page={{ page + 1 }}">Next →</a>{% endif %}
+  </div>
+  {% else %}
+  <p class="text-sm text-slate-500">No actions for this filter.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

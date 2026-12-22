@@ -1,0 +1,80 @@
+<div id="fix-progress" class="space-y-4" {% if active %}hx-get="/fixes/{{ fx.id }}/progress" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <div class="flex flex-wrap items-center gap-3">
+    <span class="badge text-sm {{ status_class(fx.status) }}">{{ fx.status }}</span>
+    <span class="text-sm text-slate-600">
+      Planned {{ fmt_dt(fx.planned_at) or '—' }}{% if fx.apply_started_at %} · applied {{ fmt_dt(fx.apply_started_at) }}{% if fx.applied_by %} by {{ fx.applied_by }}{% endif %}{% endif %}
+      {% if fx.verify_run_id %} · verification <a class="link" href="/runs/{{ fx.verify_run_id }}">run #{{ fx.verify_run_id }}</a>{% endif %}
+    </span>
+    <div class="ml-auto flex gap-2">
+      {% if active %}
+        <form method="post" action="/fixes/{{ fx.id }}/cancel"><button class="btn-danger">Stop</button></form>
+      {% else %}
+        {% if error_count %}
+          <form method="post" action="/fixes/{{ fx.id }}/retry-errors"><button class="btn-light">Retry failed actions</button></form>
+        {% endif %}
+        {% if done_count == 0 %}
+          <form method="post" action="/fixes/{{ fx.id }}/delete" onsubmit="return confirm('Delete this fix plan?')"><button class="btn-danger">Delete</button></form>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+  {% if fx.error %}<div class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{{ fx.error }}</div>{% endif %}
+
+  {% if totals %}
+  <div class="card">
+    <h2>Plan</h2>
+    <table class="tbl">
+      <thead><tr><th>Step</th>{% for t in ACTION_TYPES %}<th class="text-right">{{ ACTION_LABELS[t] }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for s in steps %}
+        <tr>
+          <td>{{ s.seq }}. {{ s.name }}</td>
+          {% for t in ACTION_TYPES %}{% set c = summary.get((s.id, t), {}) %}
+            <td class="text-right">
+              {% if c %}
+                {% for k, n in c.items() %}<a href="?step={{ s.id }}&type={{ t }}&status={{ k }}" class="badge {{ status_class(k) }}" title="{{ k }}">{{ '{:,}'.format(n) }} {{ k|lower|replace('_', ' ') }}</a> {% endfor %}
+              {% else %}<span class="text-slate-300">—</span>{% endif %}
+            </td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if not active and fx.planned_at and planned_left %}
+  <form method="post" action="/fixes/{{ fx.id }}/apply" class="card space-y-3 border-red-200">
+    <h2>Apply to the target org</h2>
+    {% if writer_problem %}
+      <div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{{ writer_problem }} <a class="link" href="/projects/{{ project.id }}/orgs">Orgs</a></div>
+    {% else %}
+      <p class="text-sm text-slate-600">Writes to <b>{{ writer.org_name }}</b> {% if writer.is_sandbox %}<span class="badge bg-amber-100 text-amber-800">Sandbox</span>{% else %}<span class="badge bg-red-100 text-red-800">Production</span>{% endif %} as <b>{{ writer.run_as_username }}</b>. Every change is logged, so it can be rolled back.</p>
+    {% endif %}
+    <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      {% for t in APPLY_ORDER %}{% set n = totals.get(t, {}).get('PLANNED', 0) %}
+        <label class="{% if not n %}text-slate-400{% endif %}"><input type="checkbox" name="type_{{ t }}" value="1" {% if n %}checked{% else %}disabled{% endif %}> {{ ACTION_LABELS[t] }} ({{ '{:,}'.format(n) }})</label>
+      {% endfor %}
+    </div>
+    {% if writer and not writer.is_sandbox %}
+      <div><label class="lbl">Type the production org name to confirm</label><input class="inp w-80" name="org_name" placeholder="{{ writer.org_name }}" autocomplete="off"></div>
+    {% endif %}
+    <label class="block text-sm"><input type="checkbox" name="confirm" value="1"> I reviewed the plan and want to write these changes to the target org.</label>
+    <button class="btn" {% if writer_problem %}disabled{% endif %}>Apply fixes</button>
+  </form>
+  {% endif %}
+
+  {% if not active and done_count %}
+  <form method="post" action="/fixes/{{ fx.id }}/rollback" class="card space-y-2" onsubmit="return confirm('Roll back {{ done_count }} applied changes in the target org?')">
+    <h2>Roll back</h2>
+    <p class="text-sm text-slate-600">{{ '{:,}'.format(done_count) }} applied changes. Rolling back deletes the records, files and links this fix created and puts re-parented records back under their previous parent. It never touches anything else.</p>
+    <label class="block text-sm"><input type="checkbox" name="confirm" value="1"> I want to undo the applied changes.</label>
+    <button class="btn-danger">Roll back</button>
+  </form>
+  {% endif %}
+
+  <div class="card">
+    <h2>Log</h2>
+    <pre class="max-h-72 overflow-y-auto whitespace-pre-wrap rounded bg-slate-900 p-3 text-xs text-slate-100">{{ fx.log or 'Waiting to start…' }}</pre>
+  </div>
+</div>

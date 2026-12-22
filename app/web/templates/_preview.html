@@ -1,0 +1,26 @@
+<div class="rounded-md border border-slate-200 p-3">
+  <div class="mb-2 text-sm font-semibold">Key preview — step {{ step.seq }} {{ step.name }} (10 samples per org)</div>
+  {% if preview.error %}
+    <div class="text-sm text-red-700">{{ preview.error }}</div>
+  {% else %}
+  <div class="grid gap-3 lg:grid-cols-2">
+    {% for side in ['source', 'target'] %}{% set d = preview.sides.get(side) %}
+    <div>
+      <div class="lbl">{{ side.title() }}</div>
+      {% if d.error %}<div class="text-sm text-red-700">{{ d.error }}</div>
+      {% elif not d.rows %}<div class="text-sm text-slate-500">No records.</div>
+      {% else %}
+      <table class="tbl text-xs">
+        <thead><tr><th>Record</th>{% for s in preview.strategies %}<th>{{ s }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for r in d.rows %}
+          <tr><td><div>{{ r.label }}</div><div class="text-slate-400">{{ r.id }}</div></td>{% for k in r.keys %}<td><code>{{ k }}</code></td>{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>

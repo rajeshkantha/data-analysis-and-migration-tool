@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}{{ pipeline.name }} · {{ project.name }}{% endblock %}
+{% block crumbs %}<nav class="text-sm text-slate-500"><a class="link" href="/projects">Projects</a> / <a class="link" href="/projects/{{ project.id }}">{{ project.name }}</a> / {{ pipeline.name }}</nav>{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-start justify-between gap-4">
+  <div>
+    <h1>{{ pipeline.name }}</h1>
+    <p class="text-sm text-slate-600">{{ pipeline.description }}</p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <button class="btn-light" hx-post="/pipelines/{{ pipeline.id }}/check" hx-target="#checks" hx-indicator="#checks-spin">Check against orgs</button>
+    <form method="post" action="/pipelines/{{ pipeline.id }}/runs"><button class="btn">▶ Run analysis</button></form>
+    <details class="relative">
+      <summary class="btn-light cursor-pointer">More</summary>
+      <div class="card absolute right-0 z-10 mt-1 w-72 space-y-2">
+        <form method="post" action="/pipelines/{{ pipeline.id }}/edit" class="space-y-2">
+          <input class="inp" name="name" value="{{ pipeline.name }}">
+          <textarea class="inp" name="description" rows="2">{{ pipeline.description }}</textarea>
+          <button class="btn btn-sm">Rename</button>
+        </form>
+        <div class="flex flex-wrap gap-2 border-t pt-2">
+          <a class="btn-light btn-sm" href="/pipelines/{{ pipeline.id }}/export">Export JSON</a>
+          <form method="post" action="/pipelines/{{ pipeline.id }}/clone"><button class="btn-light btn-sm">Clone</button></form>
+          <form method="post" action="/pipelines/{{ pipeline.id }}/delete" onsubmit="return confirm('Delete this pipeline and all its runs?')"><button class="btn-danger btn-sm">Delete</button></form>
+        </div>
+      </div>
+    </details>
+  </div>
+</div>
+
+{% for role in ['SOURCE', 'TARGET'] %}{% set c = conns.get(role) %}
+  {% if not c or c.auth_status != 'CONNECTED' %}
+  <div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">The {{ role.lower() }} org is not connected. <a class="link" href="/projects/{{ project.id }}/orgs">Connect it</a>.</div>
+  {% endif %}
+{% endfor %}
+
+{% if missing %}
+<div class="card border-amber-300 bg-amber-50 space-y-3">
+  <h2 class="text-amber-900">Id fields needed</h2>
+  <p class="text-sm text-amber-900">These steps match by Reference Id or External Id, but the project has no field configured for them. Set them here, or edit the step to drop that strategy.</p>
+  {% for obj, kind in missing %}
+  <form method="post" action="/projects/{{ project.id }}/idfields" class="grid items-end gap-2 sm:grid-cols-5">
+    <input type="hidden" name="object_api_name" value="{{ obj }}">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="hidden" name="next" value="/pipelines/{{ pipeline.id }}">
+    <div class="text-sm font-medium">{{ obj }} · {{ 'Reference Id (S1)' if kind == 'REFERENCE_ID' else 'External Id (S2)' }}</div>
+    <div><label class="lbl">Source field</label><input class="inp" name="source_field" list="src-{{ loop.index }}" value="{{ 'Id' if kind == 'REFERENCE_ID' else '' }}" required>
+      <datalist id="src-{{ loop.index }}" hx-get="/projects/{{ project.id }}/describe/SOURCE/fields?object_api_name={{ obj }}" hx-trigger="load" hx-swap="innerHTML"></datalist></div>
+    <div><label class="lbl">Target field</label><input class="inp" name="target_field" list="tgt-{{ loop.index }}" required>
+      <datalist id="tgt-{{ loop.index }}" hx-get="/projects/{{ project.id }}/describe/TARGET/fields?object_api_name={{ obj }}" hx-trigger="load" hx-swap="innerHTML"></datalist></div>
+    <div>{% if kind == 'REFERENCE_ID' %}<label class="lbl">Id length</label><select class="inp" name="id_length"><option value="AUTO">Auto</option><option value="15">15</option><option value="18">18</option></select>{% endif %}</div>
+    <div><button class="btn btn-sm">Save</button></div>
+  </form>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div id="checks-spin" class="htmx-indicator text-xs text-slate-500">Checking against the orgs…</div>
+<div id="checks"></div>
+
+<div class="card">
+  <h2>Steps</h2>
+  {% if steps %}
+  <table class="tbl">
+    <thead><tr><th>#</th><th>Name</th><th>Type</th><th>Object</th><th>Parent</th><th>Match strategies</th><th>Filter</th><th></th></tr></thead>
+    <tbody>
+    {% for s in steps %}
+      <tr>
+        <td>{{ s.seq }}</td>
+        <td class="font-medium">{% if s.parent_step_id %}<span class="text-slate-400">↳ </span>{% endif %}{{ s.name }}</td>
+        <td>{{ s.step_type }}</td>
+        <td><code>{{ s.object_api_name }}</code></td>
+        <td>{% if s.parent_step_id %}{{ steps_by_id[s.parent_step_id].name if s.parent_step_id in steps_by_id else '?' }}{% if s.parent_field %} <span class="text-xs text-slate-500">via {{ s.parent_field }}</span>{% endif %}{% else %}<span class="text-slate-400">root</span>{% endif %}</td>
+        <td>{% for st in strategies[s.id] %}<span class="badge mr-1 bg-slate-100">{{ loop.index }}. {{ short_strategy(st) }}</span>{% endfor %}</td>
+        <td class="max-w-xs truncate text-xs text-slate-600" title="{{ s.soql_filter }}">{{ s.soql_filter }}</td>
+        <td class="whitespace-nowrap text-right">
+          <div class="inline-flex gap-1">
+            {% if s.step_type == 'RECORD' %}<button class="btn-light btn-sm" hx-get="/steps/{{ s.id }}/preview" hx-target="#preview" hx-indicator="#preview-spin">Preview key</button>{% endif %}
+            <a class="btn-light btn-sm" href="/steps/{{ s.id }}/edit">Edit</a>
+            <form method="post" action="/steps/{{ s.id }}/move/up"><button class="btn-light btn-sm" title="Move up">↑</button></form>
+            <form method="post" action="/steps/{{ s.id }}/move/down"><button class="btn-light btn-sm" title="Move down">↓</button></form>
+            <form method="post" action="/steps/{{ s.id }}/delete" onsubmit="return confirm('Remove this step?')"><button class="btn-danger btn-sm">✕</button></form>
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-sm text-slate-500">No steps yet. Add a root step (e.g. Account) first, then child steps under it.</p>
+  {% endif %}
+  <div id="preview-spin" class="htmx-indicator mt-2 text-xs text-slate-500">Loading samples…</div>
+  <div id="preview" class="mt-2"></div>
+</div>
+
+<details class="card" {% if not steps %}open{% endif %}>
+  <summary class="cursor-pointer font-semibold">+ Add step</summary>
+  <div class="mt-3">{% set action = "/pipelines/" ~ pipeline.id ~ "/steps" %}{% set step = None %}{% include "_step_form.html" %}</div>
+</details>
+
+<div class="card">
+  <h2>Run history</h2>
+  {% if runs %}
+  <table class="tbl">
+    <thead><tr><th>Run</th><th>Status</th><th>Started</th><th>Finished</th><th></th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+      <tr>
+        <td><a class="link" href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
+        <td><span class="badge {{ status_class(r.status) }}">{{ r.status }}</span></td>
+        <td class="text-slate-600">{{ fmt_dt(r.started_at) }}</td>
+        <td class="text-slate-600">{{ fmt_dt(r.finished_at) }}</td>
+        <td class="text-right">{% if r.status == 'COMPLETED' or r.status == 'FAILED' or r.status == 'CANCELLED' %}<a class="link" href="/runs/{{ r.id }}/report">Report</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-sm text-slate-500">No runs yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Fixes (Phase 2)</h2>
+  {% if fixes %}
+  <table class="tbl">
+    <thead><tr><th>Fix</th><th>From analysis</th><th>Status</th><th>Planned</th><th>Applied</th><th>Verification</th></tr></thead>
+    <tbody>
+    {% for f in fixes %}
+      <tr>
+        <td><a class="link" href="/fixes/{{ f.id }}">#{{ f.id }}</a></td>
+        <td><a class="link" href="/runs/{{ f.analysis_run_id }}/report">run #{{ f.analysis_run_id }}</a></td>
+        <td><span class="badge {{ status_class(f.status) }}">{{ f.status }}</span></td>
+        <td class="text-slate-600">{{ fmt_dt(f.planned_at) }}</td>
+        <td class="text-slate-600">{{ fmt_dt(f.apply_started_at) }}{% if f.applied_by %} · {{ f.applied_by }}{% endif %}</td>
+        <td>{% if f.verify_run_id %}<a class="link" href="/runs/{{ f.verify_run_id }}/report">run #{{ f.verify_run_id }}</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-sm text-slate-500">No fixes yet. Open a completed run's report and click "Plan fixes".</p>
+  {% endif %}
+</div>
+{% endblock %}

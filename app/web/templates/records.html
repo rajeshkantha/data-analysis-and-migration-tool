@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ step.name }} · Run #{{ run.id }}{% endblock %}
+{% block crumbs %}<nav class="text-sm text-slate-500"><a class="link" href="/projects">Projects</a> / <a class="link" href="/projects/{{ project.id }}">{{ project.name }}</a> / <a class="link" href="/pipelines/{{ pipeline.id }}">{{ pipeline.name }}</a> / <a class="link" href="/runs/{{ run.id }}/report">Run #{{ run.id }} report</a> / {{ step.name }}</nav>{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-2">
+  <h1>{{ step.name }} <span class="text-sm font-normal text-slate-500">{{ step.step_type }} {{ step.object_api_name }}</span></h1>
+  <form class="flex items-end gap-2 text-sm" method="get">
+    <select class="inp w-60" name="status" onchange="this.form.submit()">
+      <option value="">All statuses</option>
+      <option value="GAPS" {% if status == 'GAPS' %}selected{% endif %}>All gaps (not matched)</option>
+      {% for s in statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+    <input class="inp w-56" name="q" value="{{ q }}" placeholder="Search name, Id or key">
+    <button class="btn-light btn-sm">Filter</button>
+  </form>
+</div>
+<div class="card">
+  {% if rows %}
+  <table class="tbl">
+    <thead><tr><th>Source</th><th>Status</th><th>Target Id</th><th>Matched by</th><th>Key</th><th>Parent (source → target)</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><div class="font-medium">{{ r.label }}</div><div class="text-xs text-slate-400">{{ r.source_id or '—' }}</div></td>
+        <td><span class="badge {{ status_class(r.status) }}">{{ r.status }}</span></td>
+        <td><code class="text-xs">{{ r.target_id or '' }}</code></td>
+        <td class="text-xs">{{ r.strategy_used }}</td>
+        <td><code class="text-xs">{{ r.match_key }}</code></td>
+        <td class="text-xs text-slate-500">{{ r.src_parent_id or '' }}{% if r.tgt_parent_id %} → {{ r.tgt_parent_id }}{% endif %}{% if r.status == 'WRONG_PARENT' %}<div class="text-pink-700">now under {{ r.actual_parent_id or 'no parent' }}</div>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% set pages = ((total - 1) // page_size) + 1 %}
+  <div class="mt-2 flex items-center gap-2 text-sm text-slate-600">
+    <span>{{ '{:,}'.format(total) }} rows · page {{ page }} of {{ pages }}</span>
+    {% if page > 1 %}<a class="btn-light btn-sm" href="?status={{ status }}&q={{ q | urlencode }}&page={{ page - 1 }}">← Prev</a>{% endif %}
+    {% if page < pages %}<a class="btn-light btn-sm" href="?status={{ status }}&q={{ q | urlencode }}&page={{ page + 1 }}">Next →</a>{% endif %}
+  </div>
+  {% else %}
+  <p class="text-sm text-slate-500">No rows for this filter.</p>
+  {% endif %}
+</div>
+{% endblock %}

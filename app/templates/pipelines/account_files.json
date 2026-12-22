@@ -1,0 +1,28 @@
+{
+  "name": "Account + Files",
+  "description": "Accounts matched by Name. Files matched by checksum under each matched Account; Attachments by Name + size, also against Files in the target (cross-type).",
+  "steps": [
+    {
+      "key": "acc",
+      "name": "Accounts",
+      "object": "Account",
+      "step_type": "RECORD",
+      "strategies": [{"type": "FIELDS", "fields": ["Name"]}]
+    },
+    {
+      "key": "files",
+      "name": "Files",
+      "step_type": "FILES",
+      "parent": "acc",
+      "strategies": [{"type": "CHECKSUM"}]
+    },
+    {
+      "key": "att",
+      "name": "Attachments",
+      "step_type": "ATTACHMENTS",
+      "parent": "acc",
+      "strategies": [{"type": "METADATA"}],
+      "options": {"cross_type": true}
+    }
+  ]
+}

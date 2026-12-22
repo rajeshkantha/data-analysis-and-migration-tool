@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} · SF Org Analyzer{% endblock %}
+{% block crumbs %}<nav class="text-sm text-slate-500"><a class="link" href="/projects">Projects</a> / {{ project.name }}</nav>{% endblock %}
+{% block content %}
+<div class="flex items-start justify-between gap-4">
+  <div>
+    <h1>{{ project.name }}</h1>
+    <p class="text-sm text-slate-600">{{ project.description }}</p>
+  </div>
+  <details class="text-sm">
+    <summary class="btn-light cursor-pointer">Edit project</summary>
+    <div class="card mt-2 w-80 space-y-2">
+      <form method="post" action="/projects/{{ project.id }}/edit" class="space-y-2">
+        <input class="inp" name="name" value="{{ project.name }}">
+        <textarea class="inp" name="description" rows="2">{{ project.description }}</textarea>
+        <button class="btn btn-sm">Save</button>
+      </form>
+      <form method="post" action="/projects/{{ project.id }}/delete" onsubmit="return confirm('Delete this project, its pipelines and all run results?')">
+        <button class="btn-danger btn-sm">Delete project</button>
+      </form>
+    </div>
+  </details>
+</div>
+
+<div class="grid gap-4 md:grid-cols-3">
+  <div class="card md:col-span-2">
+    <div class="mb-2 flex items-center justify-between">
+      <h2>Orgs</h2>
+      <a class="btn-light btn-sm" href="/projects/{{ project.id }}/orgs">Manage orgs</a>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-2">
+      {% for role in ['SOURCE', 'TARGET'] %}
+      {% set c = conns.get(role) %}
+      <div class="rounded-md border border-slate-200 p-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase text-slate-500">{{ role.title() }}</span>
+          <span class="badge {{ status_class(c.auth_status if c else 'NOT_CONNECTED') }}">{{ c.auth_status if c else 'NOT_CONNECTED' }}</span>
+        </div>
+        {% if c and c.org_name %}
+          <div class="mt-1 font-medium">{{ c.org_name }} {% if c.is_sandbox %}<span class="badge bg-amber-100 text-amber-800">Sandbox</span>{% elif c.is_sandbox == False %}<span class="badge bg-slate-100">Production</span>{% endif %}</div>
+          <div class="text-xs text-slate-500">{{ c.org_id }} · {{ c.run_as_username }}</div>
+        {% else %}
+          <div class="mt-1 text-sm text-slate-500">Not connected yet.</div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="mb-2 flex items-center justify-between">
+      <h2>Id fields</h2>
+      <a class="btn-light btn-sm" href="/projects/{{ project.id }}/idfields">Configure</a>
+    </div>
+    {% if idcfgs %}
+      <ul class="space-y-1 text-sm">
+        {% for c in idcfgs %}
+        <li><span class="font-medium">{{ c.object_api_name }}</span> <span class="text-slate-500">{{ 'Ref Id' if c.kind == 'REFERENCE_ID' else 'Ext Id' }}:</span> {{ c.source_field }} → {{ c.target_field }}</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-sm text-slate-500">None yet. Needed only for steps that match by Reference Id (S1) or External Id (S2).</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid gap-4 md:grid-cols-3">
+  <div class="card md:col-span-2">
+    <h2>Pipelines</h2>
+    {% if pipelines %}
+    <table class="tbl">
+      <thead><tr><th>Name</th><th>Steps</th><th>Last run</th></tr></thead>
+      <tbody>
+      {% for p in pipelines %}
+        {% set r = last_runs.get(p.id) %}
+        <tr>
+          <td><a class="link font-medium" href="/pipelines/{{ p.id }}">{{ p.name }}</a><div class="text-xs text-slate-500">{{ p.description }}</div></td>
+          <td>{{ step_counts.get(p.id, 0) }}</td>
+          <td class="whitespace-nowrap">{% if r %}<a class="link" href="/runs/{{ r.id }}">#{{ r.id }}</a> <span class="badge {{ status_class(r.status) }}">{{ r.status }}</span>{% else %}<span class="text-slate-400">—</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="text-sm text-slate-500">No pipelines yet.</p>
+    {% endif %}
+  </div>
+  <div class="space-y-4">
+    <form class="card space-y-3" method="post" action="/projects/{{ project.id }}/pipelines">
+      <h2>New pipeline</h2>
+      <div>
+        <label class="lbl">Start from</label>
+        <select class="inp" name="template">
+          <option value="">Custom (empty pipeline)</option>
+          {% for t in pipeline_templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div><label class="lbl">Name</label><input class="inp" name="name" placeholder="Defaults to the template name"></div>
+      <button class="btn">Create pipeline</button>
+      <ul class="help list-disc pl-4">
+        {% for t in pipeline_templates %}<li><b>{{ t.name }}</b>: {{ t.description }}</li>{% endfor %}
+      </ul>
+    </form>
+    <form class="card space-y-2" method="post" action="/projects/{{ project.id }}/pipelines/import" enctype="multipart/form-data">
+      <h2>Import pipeline</h2>
+      <input class="text-sm" type="file" name="file" accept=".json,application/json" required>
+      <button class="btn-light btn-sm">Import JSON</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

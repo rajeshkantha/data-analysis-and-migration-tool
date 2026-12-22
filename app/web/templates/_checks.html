@@ -1,0 +1,7 @@
+<ul class="space-y-1 text-sm">
+{% for level, msg in results %}
+  <li class="rounded px-2 py-1 {% if level == 'error' %}bg-red-50 text-red-800{% elif level == 'warn' %}bg-amber-50 text-amber-800{% elif level == 'ok' %}bg-green-50 text-green-800{% else %}bg-slate-50 text-slate-700{% endif %}">
+    {% if level == 'error' %}✗{% elif level == 'warn' %}⚠{% elif level == 'ok' %}✓{% else %}ℹ{% endif %} {{ msg }}
+  </li>
+{% endfor %}
+</ul>

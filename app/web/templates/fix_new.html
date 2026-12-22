@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Plan fixes · Run #{{ run.id }}{% endblock %}
+{% block crumbs %}<nav class="text-sm text-slate-500"><a class="link" href="/projects">Projects</a> / <a class="link" href="/projects/{{ project.id }}">{{ project.name }}</a> / <a class="link" href="/pipelines/{{ pipeline.id }}">{{ pipeline.name }}</a> / <a class="link" href="/runs/{{ run.id }}/report">Run #{{ run.id }}</a> / Plan fixes</nav>{% endblock %}
+{% block content %}
+<h1>Phase 2 · Plan fixes from analysis run #{{ run.id }}</h1>
+<p class="text-sm text-slate-600">Planning only reads the orgs. It turns what the analysis found into a list of changes for the <b>target</b> org, which you review before anything is written.</p>
+
+{% if latest and latest.id != run.id %}
+<div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">Run #{{ latest.id }} is newer than this one. Plan from the latest analysis so the fixes match the current data: <a class="link" href="/runs/{{ latest.id }}/fixes/new">use run #{{ latest.id }}</a>.</div>
+{% endif %}
+{% if writer_problem %}
+<div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">You can plan now, but applying needs a working write connection: {{ writer_problem }} <a class="link" href="/projects/{{ project.id }}/orgs">Orgs</a></div>
+{% endif %}
+
+<form method="post" action="/runs/{{ run.id }}/fixes" class="card space-y-4">
+  <div>
+    <h2>What to fix</h2>
+    <div class="space-y-2 text-sm">
+      <label class="block"><input type="checkbox" name="create_records" value="1" {% if options.create_records %}checked{% endif %}> <b>Create missing records</b> <span class="text-slate-500">— MISSING_IN_TARGET, and PARENT_MISSING children once their parent is created. Copies the fields that exist in both orgs, remaps lookups to the target, and stamps the Reference Id field when one is configured.</span></label>
+      <label class="block"><input type="checkbox" name="fix_wrong_parent" value="1" {% if options.fix_wrong_parent %}checked{% endif %}> <b>Re-parent wrongly linked records</b> <span class="text-slate-500">— WRONG_PARENT: the record was migrated but sits under the wrong parent. Updates its lookup (e.g. AccountId) to the right target parent.</span></label>
+      <label class="block"><input type="checkbox" name="create_links" value="1" {% if options.create_links %}checked{% endif %}> <b>Link existing files</b> <span class="text-slate-500">— FILE_EXISTS_LINK_MISSING: creates only the ContentDocumentLink, no re-upload.</span></label>
+      <label class="block"><input type="checkbox" name="create_files" value="1" {% if options.create_files %}checked{% endif %}> <b>Copy missing files</b> <span class="text-slate-500">— downloads the latest version from the source and uploads it under the target parent.</span></label>
+      <label class="block"><input type="checkbox" name="create_attachments" value="1" {% if options.create_attachments %}checked{% endif %}> <b>Copy missing attachments</b></label>
+      <div class="ml-6 flex items-center gap-2">
+        <span class="text-slate-600">Copy attachments as</span>
+        <select class="inp w-72" name="attachments_as_files">
+          <option value="auto">Files when the step uses cross-type matching</option>
+          <option value="always">Files (ContentVersion), always</option>
+          <option value="never">Attachments, always</option>
+        </select>
+      </div>
+    </div>
+    <p class="help mt-2">DUPLICATE_IN_SOURCE, AMBIGUOUS_IN_TARGET and KEY_EMPTY are never changed automatically; they are listed for manual review.</p>
+  </div>
+  <div>
+    <label class="lbl">Fields not to copy (optional)</label>
+    <input class="inp" name="exclude_fields" placeholder="Account.Rating, Contact.Description, Description">
+    <p class="help mt-1"><code>Object.Field</code> for one object, or just <code>Field</code> for all. Ids, owner, audit and system fields are never copied.</p>
+  </div>
+  <label class="block text-sm"><input type="checkbox" name="verify_after_apply" value="1" checked> Run the analysis again after applying, to verify the result</label>
+  <button class="btn">Plan fixes (no changes yet)</button>
+</form>
+{% endblock %}

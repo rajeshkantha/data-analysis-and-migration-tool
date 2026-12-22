@@ -1,0 +1,44 @@
+{
+  "name": "Account + Contacts + Files",
+  "description": "The Phase 1 acceptance pipeline: Accounts (Reference Id, External Id, Name + Billing Country), Contacts, Files and Attachments.",
+  "steps": [
+    {
+      "key": "acc",
+      "name": "Accounts",
+      "object": "Account",
+      "step_type": "RECORD",
+      "strategies": [
+        {"type": "REFERENCE_ID"},
+        {"type": "EXTERNAL_ID"},
+        {"type": "FIELDS", "fields": ["Name", "BillingCountry"]}
+      ]
+    },
+    {
+      "key": "con",
+      "name": "Contacts",
+      "object": "Contact",
+      "step_type": "RECORD",
+      "parent": "acc",
+      "parent_field": "AccountId",
+      "strategies": [
+        {"type": "FIELDS", "fields": ["Email"]},
+        {"type": "FIELDS", "fields": ["FirstName", "LastName"]}
+      ]
+    },
+    {
+      "key": "files",
+      "name": "Files",
+      "step_type": "FILES",
+      "parent": "acc",
+      "strategies": [{"type": "CHECKSUM"}]
+    },
+    {
+      "key": "att",
+      "name": "Attachments",
+      "step_type": "ATTACHMENTS",
+      "parent": "acc",
+      "strategies": [{"type": "METADATA"}],
+      "options": {"cross_type": true}
+    }
+  ]
+}

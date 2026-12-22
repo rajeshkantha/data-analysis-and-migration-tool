@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SF Org Analyzer{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <style type="text/tailwindcss">
+    .btn { @apply inline-flex items-center gap-1 rounded-md bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50; }
+    .btn-light { @apply inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50; }
+    .btn-danger { @apply inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50; }
+    .btn-sm { @apply px-2 py-1 text-xs; }
+    .inp { @apply w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:border-slate-500 focus:outline-none; }
+    .lbl { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500; }
+    .card { @apply rounded-lg border border-slate-200 bg-white p-4 shadow-sm; }
+    .tbl { @apply w-full text-sm; }
+    .tbl th { @apply border-b border-slate-200 px-2 py-1.5 text-left text-xs font-semibold uppercase text-slate-500; }
+    .tbl td { @apply border-b border-slate-100 px-2 py-1.5 align-top; }
+    .badge { @apply inline-block rounded px-1.5 py-0.5 text-xs font-medium; }
+    .help { @apply text-xs text-slate-500; }
+    h1 { @apply text-xl font-semibold; }
+    h2 { @apply mb-2 text-base font-semibold; }
+    a.link { @apply text-blue-700 hover:underline; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+  <header class="border-b bg-white">
+    <div class="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
+      <a href="/projects" class="font-semibold">SF Org Analyzer</a>
+      <span class="text-xs text-slate-400">Phase 1 · read-only analysis</span>
+    </div>
+  </header>
+  <main class="mx-auto max-w-7xl space-y-4 px-4 py-6">
+    {% block crumbs %}{% endblock %}
+    {% if request.query_params.get('msg') %}
+      <div class="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{{ request.query_params.get('msg') }}</div>
+    {% endif %}
+    {% if request.query_params.get('err') %}
+      <div class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{{ request.query_params.get('err') }}</div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

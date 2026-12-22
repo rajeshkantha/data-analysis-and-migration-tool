@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Report · Run #{{ run.id }}{% endblock %}
+{% block crumbs %}<nav class="text-sm text-slate-500"><a class="link" href="/projects">Projects</a> / <a class="link" href="/projects/{{ project.id }}">{{ project.name }}</a> / <a class="link" href="/pipelines/{{ pipeline.id }}">{{ pipeline.name }}</a> / <a class="link" href="/runs/{{ run.id }}">Run #{{ run.id }}</a> / Report</nav>{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-2">
+  <h1>Pipeline: {{ pipeline.name }} <span class="text-sm font-normal text-slate-500">Run #{{ run.id }} · {{ fmt_dt(run.started_at) }} · Analysis</span></h1>
+  <div class="flex items-center gap-2">
+    <span class="badge {{ status_class(run.status) }}">{{ run.status }}</span>
+    {% if run.status == 'COMPLETED' %}<a class="btn-light" href="/runs/{{ run.id }}/fixes/new">🛠 Plan fixes (Phase 2)</a>{% endif %}
+    <a class="btn" href="/runs/{{ run.id }}/export.xlsx" onclick="return confirm('Exports may contain personal data (names, emails). Continue?')">⬇ report.xlsx</a>
+  </div>
+</div>
+
+{% if comparison %}
+<p class="text-sm text-slate-600">Compared with the previous completed run <a class="link" href="/runs/{{ comparison.run_id }}/report">#{{ comparison.run_id }}</a>: changes are shown in brackets.</p>
+{% endif %}
+
+<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+{% for s in steps %}{% set r = results.get(s.id) %}
+  <div class="card space-y-1">
+    <div class="flex items-center justify-between">
+      <div class="font-semibold">{{ s.name }}</div>
+      <span class="badge {{ status_class(r.status if r else 'PENDING') }}">{{ r.status if r else 'NOT RUN' }}</span>
+    </div>
+    <div class="text-xs text-slate-500">{{ s.step_type }} {{ s.object_api_name }}</div>
+    {% if r %}
+    <table class="w-full text-sm">
+      {% for f, label in count_fields %}{% set v = r[f] %}
+        {% if v or f in ['source_count', 'target_count', 'matched', 'missing'] %}
+        <tr>
+          <td class="text-slate-600">{{ label }}</td>
+          <td class="text-right font-medium {% if f in ['missing', 'parent_missing', 'link_missing'] and v %}text-red-700{% elif f in ['dup_source', 'ambiguous_target', 'key_empty'] and v %}text-amber-700{% endif %}">{{ '{:,}'.format(v) }}</td>
+          <td class="w-12 text-right text-xs text-slate-400">{% if comparison and s.id in comparison.steps %}{% set d = comparison.steps[s.id][f] %}{% if d %}({{ '%+d' % d }}){% endif %}{% endif %}</td>
+        </tr>
+        {% endif %}
+      {% endfor %}
+    </table>
+    <div class="flex flex-wrap gap-1 border-t pt-2 text-xs">
+      <a class="btn-light btn-sm" href="/runs/{{ run.id }}/steps/{{ s.id }}?status=GAPS">Gaps</a>
+      <a class="btn-light btn-sm" href="/runs/{{ run.id }}/steps/{{ s.id }}">All</a>
+      <a class="btn-light btn-sm" href="/runs/{{ run.id }}/export/gaps/{{ s.id }}">⬇ gaps.csv</a>
+      <a class="btn-light btn-sm" href="/runs/{{ run.id }}/export/matches/{{ s.id }}">⬇ matches.csv</a>
+    </div>
+    {% endif %}
+  </div>
+{% endfor %}
+</div>
+
+{% if root %}
+<div class="card space-y-3">
+  <div class="flex flex-wrap items-end justify-between gap-2">
+    <h2 class="mb-0">Per-{{ root.object_api_name }} drill-down</h2>
+    <form class="flex items-end gap-2 text-sm" method="get">
+      <select class="inp w-44" name="gaps" onchange="this.form.submit()">
+        <option value="1" {% if gaps %}selected{% endif %}>Has gaps only</option>
+        <option value="0" {% if not gaps %}selected{% endif %}>All</option>
+      </select>
+      <input class="inp w-56" name="q" value="{{ q }}" placeholder="Search name or Id">
+      <button class="btn-light btn-sm">Filter</button>
+    </form>
+  </div>
+  {% if rows %}
+  <table class="tbl">
+    <thead><tr><th>{{ root.object_api_name }} (source)</th><th>Target match</th>{% for c in children %}<th>{{ c.name }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><div class="font-medium">{{ r.label }}</div><div class="text-xs text-slate-400">{{ r.source_id }}</div></td>
+        <td>{% if r.status == 'MATCHED' %}<code class="text-xs">{{ r.target_id }}</code>{% else %}<span class="badge {{ status_class(r.status) }}">{{ r.status }}</span>{% endif %}</td>
+        {% for cell in r.cells %}
+          <td class="whitespace-nowrap">
+            {% if r.status != 'MATCHED' %}
+              <span class="text-orange-700">0/{{ cell.total }} (PM)</span>
+            {% elif cell.total == 0 %}
+              <span class="text-slate-400">0/0</span>
+            {% elif cell.gap == 0 %}
+              <span class="text-green-700">{{ cell.matched }}/{{ cell.total }} ✓</span>
+            {% else %}
+              <span class="text-red-700">{{ cell.matched }}/{{ cell.total }} ⚠ {{ cell.gap }}</span>
+            {% endif %}
+          </td>
+        {% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% set pages = ((total - 1) // page_size) + 1 %}
+  <div class="flex items-center gap-2 text-sm text-slate-600">
+    <span>{{ '{:,}'.format(total) }} rows · page {{ page }} of {{ pages }}</span>
+    {% if page > 1 %}<a class="btn-light btn-sm" href="?gaps={{ gaps }}&q={{ q | urlencode }}&page={{ page - 1 }}">← Prev</a>{% endif %}
+    {% if page < pages %}<a class="btn-light btn-sm" href="?gaps={{ gaps }}&q={{ q | urlencode }}&page={{ page + 1 }}">Next →</a>{% endif %}
+  </div>
+  {% else %}
+    <p class="text-sm text-slate-500">{% if gaps %}No {{ root.object_api_name }} with gaps. 🎉{% else %}No rows.{% endif %}</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,77 @@
+{# expects: action, step (optional), steps, step_types, default_norm, project #}
+{% set st = step if step else None %}
+{% set norm = (st.normalisation | fromjson) if st else default_norm %}
+{% set opts = (st.options | fromjson) if st else {} %}
+<form method="post" action="{{ action }}" class="space-y-3">
+  <div class="grid gap-3 sm:grid-cols-3">
+    <div>
+      <label class="lbl">Step type</label>
+      <select class="inp" name="step_type" onchange="stepType(this.form)">
+        {% for t in step_types %}<option value="{{ t }}" {% if (st.step_type if st else 'RECORD') == t %}selected{% endif %}>{{ {'RECORD': 'Records (SObject)', 'FILES': 'Files (ContentDocument)', 'ATTACHMENTS': 'Attachments'}[t] }}</option>{% endfor %}
+      </select>
+    </div>
+    <div data-type="RECORD">
+      <label class="lbl">Object</label>
+      <input class="inp" name="object_api_name" list="objects" value="{{ st.object_api_name if st and st.step_type == 'RECORD' else '' }}" placeholder="Account">
+    </div>
+    <div>
+      <label class="lbl">Name</label>
+      <input class="inp" name="name" value="{{ st.name if st else '' }}" placeholder="Defaults to the object">
+    </div>
+  </div>
+  <div class="grid gap-3 sm:grid-cols-3">
+    <div>
+      <label class="lbl">Parent step</label>
+      <select class="inp" name="parent_step_id">
+        <option value="">— none (root step) —</option>
+        {% for p in steps if p.step_type == 'RECORD' and (not st or p.id != st.id) %}
+          <option value="{{ p.id }}" {% if st and st.parent_step_id == p.id %}selected{% endif %}>{{ p.seq }}. {{ p.name }} ({{ p.object_api_name }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div data-type="RECORD">
+      <label class="lbl">Relationship field to parent</label>
+      <input class="inp" name="parent_field" value="{{ st.parent_field if st else '' }}" placeholder="AccountId">
+    </div>
+    <div data-type="RECORD">
+      <label class="lbl">SOQL filter (WHERE, optional)</label>
+      <input class="inp" name="soql_filter" value="{{ st.soql_filter if st else '' }}" placeholder="IsDeleted = false AND Type = 'Customer'">
+    </div>
+  </div>
+  <div class="grid gap-3 md:grid-cols-2">
+    <div>
+      <label class="lbl">Match strategies (fallback order, one per line)</label>
+      <textarea class="inp font-mono" name="strategies" rows="4" required>{{ format_strategies(st.match_strategies | fromjson) if st else 'FIELDS: Name' }}</textarea>
+    </div>
+    <pre class="rounded bg-slate-50 p-2 text-xs text-slate-600">REFERENCE_ID                      S1, fields from Id field config
+REFERENCE_ID: Id -> Old_Org_Id__c S1 with a per-step override
+EXTERNAL_ID                       S2, fields from Id field config
+FIELDS: Name                      S3 single field
+FIELDS: Name, BillingCountry      S4 composite key
+FIELDS: Name -> Account_Name__c   different field in the target
+CHECKSUM                          Files: MD5 checksum (exact)
+METADATA                          Files/Attachments: name + size</pre>
+  </div>
+  <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+    <span class="lbl mb-0 self-center">Normalisation</span>
+    {% for k, label in NORMALISATION_LABELS.items() %}
+      <label><input type="checkbox" name="norm_{{ k }}" value="1" {% if norm.get(k, default_norm[k]) %}checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </div>
+  <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+    <span class="lbl mb-0 self-center">Options</span>
+    <label><input type="checkbox" name="opt_extra_in_target" value="1" {% if opts.get('extra_in_target') %}checked{% endif %}> Report EXTRA_IN_TARGET</label>
+    <label data-type="RECORD"><input type="checkbox" name="opt_detect_wrong_parent" value="1" {% if opts.get('detect_wrong_parent', True) %}checked{% endif %}> Detect WRONG_PARENT (child steps)</label>
+    <label data-type="ATTACHMENTS"><input type="checkbox" name="opt_deep_verify" value="1" {% if opts.get('deep_verify') %}checked{% endif %}> Deep verify (download bodies, MD5)</label>
+    <label data-type="ATTACHMENTS"><input type="checkbox" name="opt_cross_type" value="1" {% if opts.get('cross_type') %}checked{% endif %}> Cross-type: also match against Files in the target</label>
+  </div>
+  <button class="btn">{{ 'Save step' if st else 'Add step' }}</button>
+</form>
+<datalist id="objects" hx-get="/projects/{{ project.id }}/describe/SOURCE/objects" hx-trigger="load" hx-swap="innerHTML"></datalist>
+<script>
+function stepType(form) {
+  const v = form.step_type.value;
+  form.querySelectorAll('[data-type]').forEach(el => el.classList.toggle('hidden', el.dataset.type !== v));
+}
+document.querySelectorAll('form').forEach(f => { if (f.step_type) stepType(f); });
+</script>

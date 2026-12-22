@@ -1,0 +1,43 @@
+{% set active = run.status in ['PENDING', 'RUNNING'] %}
+<div id="progress" class="space-y-4" {% if active %}hx-get="/runs/{{ run.id }}/progress" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <div class="flex flex-wrap items-center gap-3">
+    <span class="badge text-sm {{ status_class(run.status) }}">{{ run.status }}</span>
+    <span class="text-sm text-slate-600">Started {{ fmt_dt(run.started_at) or '—' }}{% if run.finished_at %} · finished {{ fmt_dt(run.finished_at) }}{% endif %}</span>
+    <div class="ml-auto flex gap-2">
+      {% if active %}
+        <form method="post" action="/runs/{{ run.id }}/cancel"><button class="btn-danger">Cancel</button></form>
+      {% else %}
+        {% if run.status in ['FAILED', 'CANCELLED'] %}<form method="post" action="/runs/{{ run.id }}/resume"><button class="btn">Resume</button></form>{% endif %}
+        <a class="btn" href="/runs/{{ run.id }}/report">Open report</a>
+        <form method="post" action="/runs/{{ run.id }}/delete" onsubmit="return confirm('Delete this run and its results?')"><button class="btn-danger">Delete run</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% if run.error %}<div class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{{ run.error }}</div>{% endif %}
+
+  <div class="card">
+    <table class="tbl">
+      <thead><tr><th>#</th><th>Step</th><th>Status</th><th class="text-right">Source</th><th class="text-right">Target</th><th class="text-right">Matched</th><th class="text-right">Missing</th><th class="text-right">Parent missing</th><th class="text-right">Duplicates</th></tr></thead>
+      <tbody>
+      {% for s in steps %}{% set r = results.get(s.id) %}
+        <tr>
+          <td>{{ s.seq }}</td>
+          <td>{{ s.name }} <span class="text-xs text-slate-500">{{ s.step_type }}</span></td>
+          <td><span class="badge {{ status_class(r.status if r else 'PENDING') }}">{{ r.status if r else 'PENDING' }}</span></td>
+          <td class="text-right">{{ '{:,}'.format(r.source_count) if r else '' }}</td>
+          <td class="text-right">{{ '{:,}'.format(r.target_count) if r else '' }}</td>
+          <td class="text-right">{{ '{:,}'.format(r.matched) if r else '' }}</td>
+          <td class="text-right">{{ '{:,}'.format(r.missing + r.link_missing) if r else '' }}</td>
+          <td class="text-right">{{ '{:,}'.format(r.parent_missing) if r else '' }}</td>
+          <td class="text-right">{{ '{:,}'.format(r.dup_source + r.ambiguous_target) if r else '' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Log</h2>
+    <pre class="max-h-96 overflow-y-auto whitespace-pre-wrap rounded bg-slate-900 p-3 text-xs text-slate-100">{{ run.log or 'Waiting to start…' }}</pre>
+  </div>
+</div>

@@ -1,0 +1,29 @@
+{
+  "name": "Account + Contacts",
+  "description": "Accounts matched by Reference Id, then External Id, then Name + Billing Country. Contacts matched inside each matched Account by Email, then First + Last name.",
+  "steps": [
+    {
+      "key": "acc",
+      "name": "Accounts",
+      "object": "Account",
+      "step_type": "RECORD",
+      "strategies": [
+        {"type": "REFERENCE_ID"},
+        {"type": "EXTERNAL_ID"},
+        {"type": "FIELDS", "fields": ["Name", "BillingCountry"]}
+      ]
+    },
+    {
+      "key": "con",
+      "name": "Contacts",
+      "object": "Contact",
+      "step_type": "RECORD",
+      "parent": "acc",
+      "parent_field": "AccountId",
+      "strategies": [
+        {"type": "FIELDS", "fields": ["Email"]},
+        {"type": "FIELDS", "fields": ["FirstName", "LastName"]}
+      ]
+    }
+  ]
+}

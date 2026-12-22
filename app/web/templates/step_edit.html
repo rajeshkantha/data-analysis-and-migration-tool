@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Edit step · {{ pipeline.name }}{% endblock %}
+{% block crumbs %}<nav class="text-sm text-slate-500"><a class="link" href="/projects">Projects</a> / <a class="link" href="/projects/{{ project.id }}">{{ project.name }}</a> / <a class="link" href="/pipelines/{{ pipeline.id }}">{{ pipeline.name }}</a> / Step {{ step.seq }}</nav>{% endblock %}
+{% block content %}
+<h1>Edit step {{ step.seq }}: {{ step.name }}</h1>
+<div class="card">
+  {% set action = "/steps/" ~ step.id %}
+  {% include "_step_form.html" %}
+</div>
+<a class="link text-sm" href="/pipelines/{{ pipeline.id }}">← Back to the pipeline</a>
+{% endblock %}

@@ -1,0 +1,24 @@
+name: sf-org-analyzer
+
+services:
+  app:
+    build: .
+    image: sf-org-analyzer:latest
+    container_name: sf-org-analyzer
+    # Published on localhost only (design section 13). The OAuth callback
+    # http://localhost:8000/oauth/callback reaches the container through this port.
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8000"
+      DATA_DIR: /data
+    volumes:
+      - appdata:/data
+    restart: unless-stopped
+
+volumes:
+  appdata:
